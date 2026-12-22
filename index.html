@@ -18,7 +18,7 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
 h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;line-height:1.08;margin:0}
 button,input{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
+button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--butter);outline-offset:2px}
 [hidden]{display:none!important}
 .ib{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:none}
@@ -135,12 +135,12 @@ button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-c
 #view.sc{overflow:hidden auto;padding:0;-webkit-overflow-scrolling:touch}
 #curl{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible}
 .pins{position:absolute;top:26px;left:0;width:100%;height:0}.sc .pins{top:0}
-.pins.mv{transition:transform .22s ease-out}
+.pins.mv{transition:left .22s ease-out}
 .pin{position:absolute;width:30px;height:32px;background:repeating-linear-gradient(#0000 0 6px,#34101a59 6px 7.5px) 5px 3px/16px 21px no-repeat,var(--n);border-radius:2px 0 0 9px;box-shadow:-2px 3px 5px #0004;transform:rotate(-4deg)}
 .pin::before{content:"";position:absolute;inset:-7px -4px -7px -9px}
 #book{font-size:var(--fs);line-height:var(--lh);font-family:var(--ff);overflow-wrap:break-word;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
-.pg #book{height:100%;margin-inline:var(--mx);column-width:var(--cw);column-gap:calc(var(--mx)*2);column-fill:auto;will-change:transform}
-.pg #book.mv{transition:transform .22s ease-out}
+.pg #book{height:100%;margin-inline:var(--mx);column-width:var(--cw);column-gap:calc(var(--mx)*2);column-fill:auto;position:relative;left:0}
+.pg #book.mv{transition:left .22s ease-out}
 .sc #book{max-width:720px;margin-inline:auto;padding:32px var(--mx) 12px}
 #book p{margin:0 0 .75em;text-align:var(--al);hyphens:auto;-webkit-hyphens:auto;orphans:2;widows:2}
 #book :is(h1,h2,h3,h4,h5,h6){font-family:inherit;font-weight:700;line-height:1.25;margin:1.2em 0 .7em;break-after:avoid;break-inside:avoid}
@@ -556,9 +556,9 @@ function measure(){
   const W=V.clientWidth,s=K.style;stale=true;V.className='leaf '+(paged()?'pg':'sc');$('stage').className=paged()?'':'sc';
   const cs=getComputedStyle(V),H=V.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
   s.setProperty('--fs',S.size+'px');s.setProperty('--lh',S.lh);s.setProperty('--ff',FF[S.font]);s.setProperty('--mx',S.mx+'px');s.setProperty('--al',S.al);s.setProperty('--cw',(W-S.mx*2)+'px');s.setProperty('--ih',Math.floor(H*(paged()?.98:.85))+'px');
-  step=V.clientWidth;if(paged()){V.scrollTop=0;pages=Math.max(1,Math.round((K.scrollWidth+S.mx*2)/step))}else{K.style.transform=P.style.transform='';pages=1}
+  step=V.clientWidth;if(paged()){V.scrollTop=0;pages=Math.max(1,Math.round((K.scrollWidth+S.mx*2)/step))}else{K.style.left=P.style.left='0px';pages=1}
 }
-const slide=(x,anim)=>{for(const e of[K,P]){e.classList.toggle('mv',!!anim);e.style.transform=`translate3d(${x}px,0,0)`}};
+const slide=(x,anim)=>{for(const e of[K,P]){e.classList.toggle('mv',!!anim);e.style.left=x+'px'}};
 function show(p,anim){page=clamp(p,0,pages-1);slide(-page*step,anim)}
 function drawPins(){
   stale=true;const used=[];
@@ -570,7 +570,7 @@ function drawPins(){
 /* page curl: the leaf on top is cut along a slanted fold, and its folded part is mirrored over it */
 let fl=null;const calm=matchMedia('(prefers-reduced-motion:reduce)'),curly=()=>paged()&&S.turn==='flip'&&!calm.matches&&total<4e5;
 function ghost(){if(stale){L.className=V.className;L.replaceChildren(...[...V.children].map(c=>c.cloneNode(true)));stale=false}
-  [K,P].forEach((e,i)=>{L.children[i].classList.remove('mv');L.children[i].style.transform=e.style.transform})}
+  [K,P].forEach((e,i)=>{L.children[i].classList.remove('mv');L.children[i].style.left=e.style.left})}
 let gT;const warm=()=>{clearTimeout(gT);gT=setTimeout(()=>{if(B&&curly()&&!fl&&!busy&&!g)ghost()},350)};
 function fold(q){
   fl.q=q;const W=V.clientWidth,H=V.clientHeight,mid=W*(1-q),tl=Math.sin(Math.PI*q)*W*.15,A=[mid+tl,0],Z=[mid-tl*.7,H],dx=Z[0]-A[0],len=Math.hypot(dx,H),u=[dx/len,H/len];
@@ -709,29 +709,34 @@ function seekTo(){const s=B.spine,tot=s.reduce((a,x)=>a+x.size,0);let v=$('seek'
 
 /* highlights and bookmarks */
 let pick=null;const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-function hideHl(){$('hl').hidden=true;pick=null}
-let sc;document.addEventListener('selectionchange',()=>{if(!B)return;clearTimeout(sc);sc=setTimeout(()=>{if(sel()){pick=null;$('hdel').hidden=true;$('hcopy').hidden=false;$('hl').hidden=false}else if(!pick)$('hl').hidden=true},120)});
-$('hl').addEventListener('pointerdown',e=>e.preventDefault());
+function hideHl(){$('hl').hidden=true;pick=null;held=null}
+let sc,held=null,hlT=0;
+function spot(){ // the current selection as places in the chapter
+  const s=sel();if(!s)return null;const r=s.getRangeAt(0),p=document.createRange(),q=document.createRange();
+  try{p.selectNodeContents(K);p.setEnd(r.startContainer,r.startOffset);q.selectNodeContents(K);if(K.contains(r.endContainer))q.setEnd(r.endContainer,r.endOffset)}catch{return null}
+  const a=p.toString().length,t=q.toString();return t.length>a?{s:a,e:t.length,tx:t.slice(a).trim().replace(/\s+/g,' ')}:null}
+// iPhones drop the selection as soon as a button is touched, so keep the last one until the tap has landed
+document.addEventListener('selectionchange',()=>{if(!B)return;clearTimeout(sc);const on=!!sel();sc=setTimeout(()=>{const h=spot();
+  if(h){held=h;pick=null;$('hdel').hidden=true;$('hcopy').hidden=false;$('hl').hidden=false}else if(!pick&&Date.now()-hlT>1500){held=null;$('hl').hidden=true}},on?120:700)});
+for(const t of['pointerdown','touchstart'])$('hl').addEventListener(t,e=>{hlT=Date.now();const h=spot();if(h)held=h;if(t==='pointerdown')e.preventDefault()},{passive:t!=='pointerdown'});
 const put=m=>putIn(R,m);
 for(const b of $('hl').querySelectorAll('[data-k]'))b.onclick=()=>{
   const col=+b.dataset.k;
   if(pick){put({...R.marks[pick],col});K.querySelectorAll(`[data-m="${pick}"]`).forEach(k=>k.dataset.k=col);stale=true;warm();hideHl();return}
   take(col);hideHl()};
 function take(col){
-  const s=sel();if(!s)return;const r=s.getRangeAt(0),p=document.createRange();p.selectNodeContents(K);
-  try{p.setEnd(r.startContainer,r.startOffset)}catch{return}
-  const a=p.toString().length,q=document.createRange();q.selectNodeContents(K);if(K.contains(r.endContainer))q.setEnd(r.endContainer,r.endOffset);
-  const t=q.toString(),e=t.length,m={id:nid(),k:'h',c:cur.c,s:a,e,col,tx:t.slice(a,e).trim().replace(/\s+/g,' ').slice(0,600),h:heading(cur.c,true)};
-  s.removeAllRanges();if(e>a){put(m);paint(m);warm();return m}}
+  const h=spot()||held;held=null;if(!h)return;
+  const{s:a,e}=h,m={id:nid(),k:'h',c:cur.c,s:a,e,col,tx:h.tx.slice(0,600),h:heading(cur.c,true)};
+  getSelection().removeAllRanges();if(e>a){put(m);paint(m);warm();return m}}
 const addNote=(o,q)=>{const m={id:nid(),k:'n',c:cur.c,s:o,col:1+marks('n').length%5,tx:'',q,h:heading(cur.c,true)};put(m);openNote(R,m.id)};
 $('stick').onclick=()=>addNote(cur.o,'');
 $('hnote').onclick=()=>{const m=pick?R.marks[pick]:take(1);hideHl();if(m)addNote(m.s,m.tx.slice(0,220))};
 $('hdel').onclick=()=>{if(pick){put({...R.marks[pick],x:1,tx:''});unpaint(`[data-m="${pick}"]`);warm()}hideHl()};
 const copy=async t=>{try{await navigator.clipboard.writeText(t);toast('Copied',1600)}catch{toast("Copying isn't allowed here. Hold on the text and use your phone's Copy.")}};
-const grab=()=>(pick?R.marks[pick].tx:sel()?.toString()||'').trim().replace(/\s+/g,' ');
+const grab=()=>(pick?R.marks[pick].tx:(spot()||held)?.tx||'').trim().replace(/\s+/g,' ');
 $('hcard').onclick=()=>{const t=grab();getSelection().removeAllRanges();hideHl();if(t)card(t)};
 $('hexp').onclick=()=>{const t=grab().slice(0,900);getSelection().removeAllRanges();hideHl();if(t)explain(t)};
-$('hcopy').onclick=()=>{const t=pick?R.marks[pick].tx:sel()?.toString();if(t)copy(t);getSelection().removeAllRanges();hideHl()};
+$('hcopy').onclick=()=>{const t=grab();if(t)copy(t);getSelection().removeAllRanges();hideHl()};
 $('bm').onclick=()=>{const on=marks('b').filter(m=>m.c===cur.c&&onPage(m.s));
   if(on.length)on.forEach(m=>put({...m,x:1,tx:''}));else{const s=nodes.length?K.textContent.slice(cur.o,cur.o+110).trim().replace(/\s+/g,' '):'';put({id:nid(),k:'b',c:cur.c,s:cur.o,tx:s,h:heading(cur.c,true)})}info()};
 
@@ -935,7 +940,7 @@ function keyLines(){const s=sents(K,here()).filter(x=>x.t.length>40&&x.t.length<
   answer('Key lines in this chapter','Up to your page. Tap one to go there.',top)}
 async function names(){const b=B,c=cur.c,F=new Map();
   for(let i=0;i<=c;i++){let S0;try{S0=i===c?sents(K,here()):sents((await chapter(b,i)).f)}catch{continue}
-    for(const x of S0)for(const m of x.t.matchAll(/(?<=[\p{Ll},;:]["'”’]?\s)\p{Lu}[\p{Ll}'’-]+(?:\s\p{Lu}[\p{Ll}'’-]+)*/gu)){const n=m[0].replace(/['’]s$/,'');if(n.length<3||COMMON.has(n.toLowerCase())||/^(I'|I’|God|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)/.test(n))continue;const e=F.get(n)||{n:0,c:i,o:x.o,t:x.t};e.n++;F.set(n,e)}
+    for(const x of S0)for(const m of x.t.matchAll(/([\p{Ll},;:]["'”’]?\s)(\p{Lu}[\p{Ll}'’-]+(?:\s\p{Lu}[\p{Ll}'’-]+)*)/gu)){const n=m[2].replace(/['’]s$/,'');if(n.length<3||COMMON.has(n.toLowerCase())||/^(I'|I’|God|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)/.test(n))continue;const e=F.get(n)||{n:0,c:i,o:x.o,t:x.t};e.n++;F.set(n,e)}
     if(i%8===7)await wait(0)}
   if(B!==b)return;answer('Names so far','People and places you have met most, with the line where each first came up.',[...F].filter(x=>x[1].n>1).sort((a,b)=>b[1].n-a[1].n).slice(0,12).map(([h,e])=>({h,c:e.c,o:e.o,t:e.t.length>150?e.t.slice(0,150)+'…':e.t})))}
 const online=()=>ls.get('mode','online')==='online'&&navigator.onLine;
@@ -953,12 +958,10 @@ async function handoff(label,inst,scope,extra){
   if(B!==b)return;if(x.replace(/\s|#.*/g,'').length<150){box.textContent="There's hardly any text up to here. Read a few pages first, then ask me again.";return}
   const want=scope==='quiz'?'Quiz me on this chapter: 5 multiple-choice questions from easy to tricky. Ask one at a time, wait for my answer, tell me if I got it right and why, and give me a score at the end.':inst||label;
   const msg=rules(scope==='quiz'?'chap':scope,x)+'\n\nMY REQUEST: '+want+(extra?'\n\n"'+extra+'"':'');
-  const step=el('p',{textContent:"Ready! Tap the button, then paste into Claude's message box and send."}),open=el('a',{href:'https://claude.ai/new',target:'_blank',rel:'noopener',textContent:'Open Claude'});open.style.cssText='font-weight:600;color:var(--go);min-height:44px;display:none;align-items:center;font-size:15px';
-  const go=el('button',{className:'pill',textContent:'Copy and open Claude',onclick:async()=>{
-    try{await navigator.clipboard.writeText(msg)}catch{step.textContent="Your phone didn't let me copy that. Tap the button once more.";return}
-    step.textContent='Copied! Paste it into Claude and send. If Claude didn\'t open, tap Open Claude.';go.textContent='Copy again';open.style.display='inline-flex';
-    try{window.open('https://claude.ai/new','_blank','noopener')}catch{}}});
-  const note=el('button',{textContent:'Stick the answer here',onclick:()=>{$('dBud').close();addNote(cur.o,'')}});ax.append(open,note);
+  const step=el('p',{textContent:'Ready! Copy it, open your Claude app, start a new chat, then paste and send.'});
+  const go=el('button',{className:'pill',textContent:'Copy for Claude',onclick:async()=>{
+    try{await navigator.clipboard.writeText(msg);step.textContent='Copied! Now open your Claude app, start a new chat, hold on the message box, tap Paste and send.';go.textContent='Copy again'}catch{step.textContent="Your phone didn't let me copy that. Tap the button once more."}}});
+  const note=el('button',{textContent:'Stick the answer here',onclick:()=>{$('dBud').close();addNote(cur.o,'')}});ax.append(note);
   box.replaceChildren(step,go);if(thin)it.append(el('small',{textContent:'This book is long, so I trimmed the earlier chapters.'}));it.append(ax);down();
 }
 if('serviceWorker'in navigator){const say=t=>$('ready').textContent=t;
