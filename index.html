@@ -268,6 +268,7 @@ body:has(#reader:not([hidden])) #toast{inset:68px auto auto 50%}
 #cimg{display:block;width:100%;max-width:300px;margin:12px auto 0;border-radius:10px;-webkit-touch-callout:default}
 </style>
 <dialog id="dBud" aria-label="Reading buddy"><div><div class="hd"><h2>Reading buddy</h2><button class="ib" data-x aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div style="padding:12px 18px 0"><div class="seg" id="mode" role="group" aria-label="Buddy mode"></div></div>
 <div id="bout" aria-live="polite"></div><div id="chips"></div><form id="bform" hidden><input id="bask" placeholder="Ask about what you've read" aria-label="Ask about what you've read" maxlength="600" autocomplete="off" enterkeyhint="send"><button class="pill" id="bgo">Ask</button></form></div></dialog>
 <dialog id="dCosy" aria-label="Cosy corner"><div><div class="hd"><h2>Cosy corner</h2><button class="ib" data-x aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div class="f" id="snds"></div><div class="f"><span>Volume</span><input id="vol" type="range" min="0" max="100" aria-label="Volume"></div><div class="f"><span>Turn off after</span><div class="seg" id="slp"></div></div></div></dialog>
@@ -818,10 +819,10 @@ function rich(box,t){ // safe mini formatting: paragraphs, bullets, bold
   for(const l of t.split('\n')){const q=l.trim().replace(/^#+\s*/,'');if(!q){ul=null;continue}const m=q.match(/^(?:[-*•]|\d+[.)])\s+(.*)/);if(m){if(!ul)box.append(ul=el('ul'));ul.append(add(el('li'),m[1]))}else{ul=null;box.append(add(el('p'),q))}}}
 const flat=t=>t.replace(/\*\*(.+?)\*\*/g,'$1').replace(/^#+\s*/gm,'').trim();
 function budStop(){budCtl?.abort();budCtl=null;turns=[];$('bout').replaceChildren()}
-function openBud(){if(!$('bout').children.length)$('bout').append(el('p',{className:'hey',textContent:"Hey! I'm the pocket version of Buddy. With no internet I can't write summaries, but I can pull out the lines and names that matter most, up to your page."}));if(!$('dBud').open)$('dBud').showModal()}
+function openBud(){if(!$('bout').children.length)$('bout').append(el('p',{className:'hey',textContent:hello()}));if(!$('dBud').open)$('dBud').showModal()}
 const down=()=>{const b=$('bout');b.scrollTop=b.scrollHeight};
 async function ask(label,inst,scope='read',extra){
-  openBud();if(!sample)return;if(budCtl)budCtl.abort();const ctl=budCtl=new AbortController(),b=B,place={c:cur.c,o:cur.o,h:heading(cur.c,true)};
+  openBud();if(!sample)return handoff(label,inst,scope,extra);if(budCtl)budCtl.abort();const ctl=budCtl=new AbortController(),b=B,place={c:cur.c,o:cur.o,h:heading(cur.c,true)};
   const box=el('div',{textContent:'Reading along…'}),stop=el('button',{textContent:'Stop',onclick:()=>ctl.abort()}),ax=el('div',{className:'ax'},stop),it=el('div',{className:'it'},box,ax);
   $('bout').append(el('div',{className:'me',textContent:label}),it);down();
   const over=()=>{if(budCtl===ctl)budCtl=null;stop.remove()};
@@ -937,8 +938,31 @@ async function names(){const b=B,c=cur.c,F=new Map();
     for(const x of S0)for(const m of x.t.matchAll(/(?<=[\p{Ll},;:]["'”’]?\s)\p{Lu}[\p{Ll}'’-]+(?:\s\p{Lu}[\p{Ll}'’-]+)*/gu)){const n=m[0].replace(/['’]s$/,'');if(n.length<3||COMMON.has(n.toLowerCase())||/^(I'|I’|God|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)/.test(n))continue;const e=F.get(n)||{n:0,c:i,o:x.o,t:x.t};e.n++;F.set(n,e)}
     if(i%8===7)await wait(0)}
   if(B!==b)return;answer('Names so far','People and places you have met most, with the line where each first came up.',[...F].filter(x=>x[1].n>1).sort((a,b)=>b[1].n-a[1].n).slice(0,12).map(([h,e])=>({h,c:e.c,o:e.o,t:e.t.length>150?e.t.slice(0,150)+'…':e.t})))}
-function pocket(){$('bud').hidden=false;for(const[t,f]of[['Key lines',keyLines],['Names so far',names],['My highlights',()=>answer('My highlights','Everything you marked, in order.',marks('h').sort((x,y)=>x.c-y.c||x.s-y.s).map(m=>({c:m.c,o:m.s,t:m.tx})))]])$('chips').append(el('button',{textContent:t,onclick:f}))}
+const online=()=>ls.get('mode','online')==='online'&&navigator.onLine;
+const hello=()=>online()?"Hey! Pick something and I'll pack your book up to this page into a message for Claude. You paste it, Claude answers. The chapter summary, quiz and Teach it use the whole chapter you're in.":(ls.get('mode','online')==='online'?"There's no internet right now, so you've got the mini version. ":"Offline mode. ")+"I can pull out the lines and names that matter most, up to your page.";
+function drawMode(){
+  const on=online(),pickd=ls.get('mode','online');$('bud').hidden=false;$('hexp').hidden=!on;$('bform').hidden=!on;
+  $('mode').replaceChildren(...[['online','Online'],['offline','Offline']].map(([k,t])=>{const b=el('button',{textContent:t,onclick:()=>{ls.set('mode',k);drawMode();$('bout').append(el('p',{className:'hey',textContent:hello()}));down()}});b.setAttribute('aria-pressed',pickd===k);return b}));
+  $('chips').replaceChildren(...(on?CHIPS0.map(([l,sc,x])=>el('button',{textContent:l,onclick:()=>ask(l,x,sc)})):
+    [['Key lines',keyLines],['Names so far',names],['My highlights',()=>answer('My highlights','Everything you marked, in order.',marks('h').sort((x,y)=>x.c-y.c||x.s-y.s).map(m=>({c:m.c,o:m.s,t:m.tx})))]].map(([t,f])=>el('button',{textContent:t,onclick:f}))));$('chips').scrollLeft=0;
+}
+const pocket=()=>{drawMode();for(const e of['online','offline'])addEventListener(e,drawMode)};
+async function handoff(label,inst,scope,extra){
+  const b=B,box=el('div',{textContent:'Packing your pages…'}),ax=el('div',{className:'ax'}),it=el('div',{className:'it'},box);$('bout').append(el('div',{className:'me',textContent:label}),it);down();
+  let x,thin=false;try{if(scope==='chap'||scope==='quiz')x=trim(plain(K),70000);else if(scope==='near'){const e=here();x=paras(K,Math.max(0,e-9000),e).map(p=>p.t.replace(/\s+/g,' ').trim()).join('\n')}else({text:x,thin}=await soFar(90000))}catch{box.textContent="I couldn't read those pages. Try again.";return}
+  if(B!==b)return;if(x.replace(/\s|#.*/g,'').length<150){box.textContent="There's hardly any text up to here. Read a few pages first, then ask me again.";return}
+  const want=scope==='quiz'?'Quiz me on this chapter: 5 multiple-choice questions from easy to tricky. Ask one at a time, wait for my answer, tell me if I got it right and why, and give me a score at the end.':inst||label;
+  const msg=rules(scope==='quiz'?'chap':scope,x)+'\n\nMY REQUEST: '+want+(extra?'\n\n"'+extra+'"':'');
+  const step=el('p',{textContent:"Ready! Tap the button, then paste into Claude's message box and send."}),open=el('a',{href:'https://claude.ai/new',target:'_blank',rel:'noopener',textContent:'Open Claude'});open.style.cssText='font-weight:600;color:var(--go);min-height:44px;display:none;align-items:center;font-size:15px';
+  const go=el('button',{className:'pill',textContent:'Copy and open Claude',onclick:async()=>{
+    try{await navigator.clipboard.writeText(msg)}catch{step.textContent="Your phone didn't let me copy that. Tap the button once more.";return}
+    step.textContent='Copied! Paste it into Claude and send. If Claude didn\'t open, tap Open Claude.';go.textContent='Copy again';open.style.display='inline-flex';
+    try{window.open('https://claude.ai/new','_blank','noopener')}catch{}}});
+  const note=el('button',{textContent:'Stick the answer here',onclick:()=>{$('dBud').close();addNote(cur.o,'')}});ax.append(open,note);
+  box.replaceChildren(step,go);if(thin)it.append(el('small',{textContent:'This book is long, so I trimmed the earlier chapters.'}));it.append(ax);down();
+}
 if('serviceWorker'in navigator){const say=t=>$('ready').textContent=t;
+  const had=!!navigator.serviceWorker.controller;let rel=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||rel)return;rel=1;if(!B&&!document.querySelector('dialog[open]'))location.reload();else toast('A new version is ready. It loads the next time you open the app.')});
   navigator.serviceWorker.register('sw.js').then(async()=>{await navigator.serviceWorker.ready;if(!ls.get('off')){ls.set('off',1);say('Ready to use with no internet.');setTimeout(()=>say(''),9000)}}).catch(()=>say("Couldn't set up offline reading yet. Reload while you have internet."))}
 
 /* ---------- start ---------- */
