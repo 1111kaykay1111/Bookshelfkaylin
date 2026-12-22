@@ -140,6 +140,7 @@ button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-c
 .pin{position:absolute;width:30px;height:32px;background:repeating-linear-gradient(#0000 0 6px,#34101a59 6px 7.5px) 5px 3px/16px 21px no-repeat,var(--n);border-radius:2px 0 0 9px;box-shadow:-2px 3px 5px #0004;transform:rotate(-4deg)}
 .pin::before{content:"";position:absolute;inset:-7px -4px -7px -9px}
 #book.gap p{margin-bottom:var(--pg)!important}
+#book b.sb{display:block;height:.75em}#book.sent :is(p,li,blockquote,div){text-indent:0!important;text-align:left}#book.sent p{margin-bottom:2em!important}
 #book{letter-spacing:var(--sp);word-spacing:calc(var(--sp)*3);font-size:var(--fs);line-height:var(--lh);font-family:var(--ff);overflow-wrap:break-word;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .pg #book{height:100%;margin-inline:var(--mx);column-width:var(--cw);column-gap:calc(var(--mx)*2);column-fill:auto;position:relative;left:0}
 .pg #book.mv{transition:left .22s ease-out}
@@ -285,6 +286,7 @@ body:has(#reader:not([hidden])) #toast{inset:68px auto auto 50%}
   <div class="hd"><h2>Text and page</h2><button class="ib" data-x aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="f"><span>Paper</span><div id="papers"></div></div>
   <div class="f"><span>Page feel</span><div class="seg" id="feel"></div></div>
+  <div class="f"><span>Sentences</span><div class="seg" data-s="sent"></div></div>
   <div class="f"><span>Font</span><div class="seg" data-s="font"></div></div>
   <div class="f st"><span>Text size</span><div><button class="ib" data-n="size" data-d="-1" aria-label="Smaller text">−</button><b id="v-size"></b><button class="ib" data-n="size" data-d="1" aria-label="Bigger text">+</button></div></div>
   <div class="f st"><span>Line spacing</span><div><button class="ib" data-n="lh" data-d="-0.1" aria-label="Tighter lines">−</button><b id="v-lh"></b><button class="ib" data-n="lh" data-d="0.1" aria-label="Looser lines">+</button></div></div>
@@ -532,11 +534,11 @@ $('file').onchange=async e=>{
 
 /* ---------- settings ---------- */
 const dark=()=>getComputedStyle(document.documentElement).colorScheme==='dark'||(document.documentElement.dataset.theme!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches);
-const S=Object.assign({paper:dark()?'dusk':'white',font:'Literata',size:19,lh:1.6,mx:24,gap:0,sp:0,mode:'pages',al:'left',turn:'flip',snd:0},ls.get('look',{}));
+const S=Object.assign({paper:dark()?'dusk':'white',font:'Literata',size:19,lh:1.6,mx:24,gap:0,sp:0,sent:1,mode:'pages',al:'left',turn:'flip',snd:0},ls.get('look',{}));
 const FEEL={normal:{size:19,lh:1.6,mx:24,gap:0,sp:0},roomy:{size:22,lh:1.9,mx:34,gap:1,sp:.01},extra:{size:26,lh:2.1,mx:42,gap:1.2,sp:.02}};
 if(!ls.get('feel')){Object.assign(S,FEEL.roomy,{font:'Atkinson',mode:'pages',turn:'flip'});ls.set('feel',1);ls.set('look',S)}
 const FF={Literata:'Literata,Georgia,serif',Georgia:'Georgia,"Noto Serif",serif',Figtree:'Figtree,system-ui,sans-serif',Atkinson:'"Atkinson Hyperlegible",Verdana,sans-serif'};
-const OPT={font:[['Literata','Book'],['Georgia','Classic'],['Figtree','Clean'],['Atkinson','Easy read']],mode:[['pages','Turning pages'],['scroll','Scrolling']],al:[['left','Natural'],['justify','Straight']],turn:[['flip','Curl'],['slide','Slide'],['none','Instant']],snd:[[0,'Quiet'],[1,'Paper rustle']]};
+const OPT={sent:[[1,'One per line'],[0,'Together']],font:[['Literata','Book'],['Georgia','Classic'],['Figtree','Clean'],['Atkinson','Easy read']],mode:[['pages','Turning pages'],['scroll','Scrolling']],al:[['left','Natural'],['justify','Straight']],turn:[['flip','Curl'],['slide','Slide'],['none','Instant']],snd:[[0,'Quiet'],[1,'Paper rustle']]};
 const PAPER={white:['#fff','#1f1a1b'],warm:['#f4e6cf','#3b2a1e'],blush:['#fde4e6','#41161f'],dusk:['#2b2729','#dcd2d0'],black:['#000','#bdb4b2']},LIM={size:[13,34],lh:[1.2,2.2],mx:[12,60]};
 function drawSet(){
   $('feel').replaceChildren(...[['normal','Normal'],['roomy','Roomy'],['extra','Extra roomy']].map(([k,t])=>{const b=el('button',{textContent:t,onclick:()=>{Object.assign(S,FEEL[k]);look(true)}});b.setAttribute('aria-pressed',Object.entries(FEEL[k]).every(([x,v])=>S[x]===v));return b}));
@@ -631,6 +633,14 @@ function info(){
   $('seek').value=R.pct*1000;$('seek').setAttribute('aria-valuetext',pc+', '+h);
   const on=marks('b').some(m=>m.c===cur.c&&onPage(m.s));$('bm').classList.toggle('on',on);$('bm').setAttribute('aria-pressed',on);
 }
+const ABBR=/(?:^|[\s("“‘'])(?:mr|mrs|ms|dr|st|prof|sr|jr|capt|col|gen|lt|sgt|rev|hon|mt|vs|etc|no|vol|pp?|ch|fig|e\.g|i\.e|a\.m|p\.m|mnr|mev|mej|bv|nr|bl|\p{L}(?:\.\p{L})*)\.$/iu;
+function apart(){ // put every sentence on its own line with an empty spacer, so the text and its places stay the same
+  K.classList.toggle('sent',!!S.sent);K.dataset.sent=S.sent?1:0;if(!S.sent)return;
+  const cuts=[];for(const q of paras(K)){const el0=at(q.o);if(nodes[el0[0]].parentElement?.closest('h1,h2,h3,h4,h5,h6,table,pre'))continue;
+    for(const m of q.t.matchAll(/[.!?…]+["'”’)\]]*\s+/g)){const e=m.index+m[0].length,next=q.t.slice(e,e+8),head=q.t.slice(Math.max(0,m.index-14),m.index+1);
+      if(/^["'“‘(\[—–-]*[\p{Lu}\p{N}]/u.test(next)&&!(m[0][0]==='.'&&m[0][1]!=='.'&&ABBR.test(head)))cuts.push(q.o+e)}}
+  for(const o of cuts.reverse()){const[i,k]=at(o),n=nodes[i],b=el('b',{className:'sb'});if(k===0)n.before(b);else{n.splitText(k);n.after(b)}}
+  index()}
 function paint(m,cls){ // wrap offsets s..e in <mark>
   const[a]=at(m.s),[b]=at(Math.max(m.s,m.e-1));
   for(let i=a;i<=b;i++){let n=nodes[i];const s=Math.max(0,m.s-starts[i]),e=Math.min(n.length,m.e-starts[i]);if(e<=s||!n.data.slice(s,e).trim())continue;
@@ -653,14 +663,14 @@ async function load(c,w){
     K.classList.remove('mv');K.replaceChildren(frag);K.lang=B.lang||'';
     document.querySelector('.nx')?.remove();
     if(!paged()){const n=el('div',{className:'nx'});if(c)n.append(el('button',{textContent:'Previous chapter',onclick:()=>load(c-1,{})}));if(c<B.spine.length-1)n.append(el('button',{textContent:'Next chapter',onclick:()=>load(c+1,{})}));V.append(n)}
-    index();for(const m of marks('h'))if(m.c===c&&m.s<total)paint(m);
+    index();apart();for(const m of marks('h'))if(m.c===c&&m.s<total)paint(m);
     cur={c,o:0,p:0,n:1};measure();goTo(w);if(w.hit){paint({s:w.o,e:w.o+w.hit},'find');setTimeout(()=>{if(j===job)unpaint('mark.find')},5000)}
     drawPins();note();
   }catch(e){console.error(e);toast("This chapter couldn't be opened. Try the next one.")}
   finally{clearTimeout(slow);if(j===job){busy=false;$('wait').hidden=true}}
 }
 let rl;function relayout(){clearTimeout(rl);const k={...cur};rl=setTimeout(async()=>{if(!B)return;try{await Promise.race([document.fonts.load(`${S.size}px ${FF[S.font].split(',')[0]}`),wait(1500)])}catch{}
-  if(!B||busy)return;const nav=!!document.querySelector('.nx');if(paged()===nav)return load(k.c,{o:k.o});drop();measure();goTo({o:k.o,p:k.p,n:k.n,m:k.m});drawPins();note()},60)}
+  if(!B||busy)return;const nav=!!document.querySelector('.nx');if(paged()===nav||+K.dataset.sent!==(S.sent?1:0))return load(k.c,{o:k.o});drop();measure();goTo({o:k.o,p:k.p,n:k.n,m:k.m});drawPins();note()},60)}
 const ro=new ResizeObserver(()=>{if(B&&!busy&&V.clientWidth&&(V.clientWidth!==lw||V.clientHeight!==lh)){lw=V.clientWidth;lh=V.clientHeight;relayout()}});let lw=0,lh=0;ro.observe(V);
 async function turn(d){
   if(busy||!B)return;hideHl();
