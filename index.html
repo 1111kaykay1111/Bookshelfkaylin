@@ -154,7 +154,8 @@ button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-c
 #book>:first-child{margin-top:0}
 #book :is(img,svg){max-width:100%;max-height:var(--ih);height:auto;object-fit:contain;break-inside:avoid}
 #book img.solo{display:block;margin:0 auto}
-#book blockquote{margin:1em 1.2em}#book pre{white-space:pre-wrap;font-size:.85em}
+#book :is(q,cite,blockquote,pre,code,tt,kbd,samp,font){font-family:inherit;font-size:1em}
+#book blockquote{margin:1em 1.2em}#book pre{white-space:pre-wrap}
 #book table{border-collapse:collapse;font-size:.85em;max-width:100%}#book :is(td,th){border:1px solid var(--l);padding:.3em .5em;vertical-align:top}
 #book hr{border:0;border-top:1px solid var(--m);width:30%;margin:1.5em auto}
 #book a[data-to],#book a[href]{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
@@ -376,13 +377,27 @@ const dec=s=>{try{return decodeURIComponent(s)}catch{return s}};
 const rel=(base,h)=>{const u=new URL(h,'http://x/'+base.split('/').map(encodeURIComponent).join('/'));return u.host==='x'?{path:dec(u.pathname.slice(1)),frag:dec(u.hash.slice(1))}:null};
 const hash=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(const c of s){const n=c.codePointAt(0);a=Math.imul(a^n,2654435761);b=Math.imul(b^n,1597334677)}return'b'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 const entry=(z,p)=>z.file(p)||z.file(Object.keys(z.files).find(k=>k.toLowerCase()===p.toLowerCase())||'\0');
+const W1252='€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+async function words1(f){ // read a text file whatever encoding it was saved in; older books keep their quote marks in Windows-1252
+  const b=await f.async('uint8array');let t;
+  if(b[0]===255&&b[1]===254||b[0]===254&&b[1]===255)t=new TextDecoder(b[0]===255?'utf-16le':'utf-16be').decode(b);
+  else try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{
+    const head=new TextDecoder('windows-1252').decode(b.subarray(0,1024)),e=(head.match(/(?:encoding|charset)\s*=\s*["']?\s*([\w-]+)/i)||[])[1];
+    if(e&&!/^utf-?8$/i.test(e))try{t=new TextDecoder(e).decode(b)}catch{}
+    if(t===undefined){const out=[];let i=0,from=0;const u=new TextDecoder(),flush=()=>{if(i>from)out.push(u.decode(b.subarray(from,i)))}; // mostly UTF-8 with stray old bytes
+      while(i<b.length){const c=b[i],n=c<128?1:c>=0xc2&&c<0xe0?2:c>=0xe0&&c<0xf0?3:c>=0xf0&&c<0xf5?4:0;let ok=n>0&&i+n<=b.length;for(let k=1;ok&&k<n;k++)ok=(b[i+k]&0xc0)===0x80;
+        if(ok){i+=n;continue}flush();out.push(c<160?W1252[c-128]:String.fromCharCode(c));i++;from=i}flush();t=out.join('')}}
+  if(/â€/.test(t))t=t.replace(/â€(œ|\u009d|\u009c|™|\u0099|˜|\u0098|”|“|¦|\u009d?)/g,(m,x)=>({'œ':'“','\u009c':'“','\u009d':'”','':'”','™':'’','\u0099':'’','˜':'‘','\u0098':'‘','”':'—','“':'–','¦':'…'})[x]??m); // quotes that were garbled before the book was made
+  return t.replace(/[\u0080-\u009f]/g,c=>c==='\u0085'?'…':W1252[c.charCodeAt(0)-128])}
+// rare marks the reading fonts don't have would jump to another font, so use their everyday twins (same length, so saved places hold)
+const TWIN={'‛':'‘','‟':'“','ʼ':'’','ʻ':'‘','′':"'",'″':'"','―':'—','\u2011':'-','＂':'"','＇':"'"};
 async function parse(buf){
   let z;try{z=await JSZip.loadAsync(buf)}catch{throw Error("isn't an EPUB file")}
   const cont=entry(z,'META-INF/container.xml');if(!cont)throw Error("isn't an EPUB file");
   const enc=entry(z,'META-INF/encryption.xml');
-  if(enc&&tag(xml(await enc.async('string')),'CipherReference').some(c=>/\.x?html?$/i.test(c.getAttribute('URI')||'')))throw Error("is locked by the shop it came from (DRM), so only that shop's app can open it");
-  const opfP=tag(xml(await cont.async('string')),'rootfile')[0]?.getAttribute('full-path'),opfF=opfP&&entry(z,opfP);if(!opfF)throw Error('is damaged: its contents list is missing');
-  const o=xml(await opfF.async('string')),man={},types={};
+  if(enc&&tag(xml(await words1(enc)),'CipherReference').some(c=>/\.x?html?$/i.test(c.getAttribute('URI')||'')))throw Error("is locked by the shop it came from (DRM), so only that shop's app can open it");
+  const opfP=tag(xml(await words1(cont)),'rootfile')[0]?.getAttribute('full-path'),opfF=opfP&&entry(z,opfP);if(!opfF)throw Error('is damaged: its contents list is missing');
+  const o=xml(await words1(opfF)),man={},types={};
   for(const i of tag(o,'item')){const r=rel(opfP,i.getAttribute('href')||'');if(!r)continue;const m={path:r.path,type:i.getAttribute('media-type')||'',props:i.getAttribute('properties')||'',id:i.getAttribute('id')};man[m.id]=m;types[m.path]=m.type}
   const spine=tag(o,'itemref').map(r=>man[r.getAttribute('idref')]).filter(m=>m&&entry(z,m.path)).map(m=>({path:m.path,size:Math.max(200,entry(z,m.path)._data?.uncompressedSize||1000)}));
   if(!spine.length)throw Error('has no readable chapters');
@@ -398,12 +413,12 @@ async function contents(b){
   const nav=b.man.find(m=>/\bnav\b/.test(m.props)),nx=b.ncx||b.man.find(m=>/ncx/.test(m.type));
   try{
     if(nav){
-      const d=new DOMParser().parseFromString(fix(await entry(b.z,nav.path).async('string')),'text/html');
+      const d=new DOMParser().parseFromString(fix(await words1(entry(b.z,nav.path))),'text/html');
       const n=[...d.querySelectorAll('nav')].find(n=>/toc/.test(n.getAttribute('epub:type')||n.getAttribute('role')||''))||d.querySelector('nav');
       n?.querySelectorAll('li').forEach(li=>{const a=li.querySelector(':scope>a');if(!a)return;let k=0,p=li;while((p=p.parentElement)&&p!==n)if(p.tagName==='LI')k++;add(a.textContent.trim().replace(/\s+/g,' '),a.getAttribute('href'),nav.path,k)});
     }
     if(!out.length&&nx){
-      const d=xml(await entry(b.z,nx.path).async('string'));
+      const d=xml(await words1(entry(b.z,nx.path)));
       for(const p of tag(d,'navPoint')){let k=0,q=p;while((q=q.parentElement)&&q.localName==='navPoint')k++;const kid=n=>[...p.children].find(c=>c.localName===n);add(kid('navLabel')?.textContent.trim().replace(/\s+/g,' '),kid('content')?.getAttribute('src'),nx.path,k)}
     }
   }catch{}
@@ -420,17 +435,18 @@ function safeCss(t){
 }
 async function chapter(b,i){
   if(b.cache.has(i))return b.cache.get(i);
-  const base=b.spine[i].path,d=new DOMParser().parseFromString(fix(await entry(b.z,base).async('string')),'text/html');
+  const base=b.spine[i].path,d=new DOMParser().parseFromString(fix(await words1(entry(b.z,base))),'text/html');
   let css='';
   for(const n of d.querySelectorAll('link[rel~=stylesheet],style')){
     if(n.tagName==='STYLE'){css+=safeCss(n.textContent);continue}
     const p=rel(base,n.getAttribute('href')||'')?.path,f=p&&entry(b.z,p);if(!f)continue;
-    if(!b.css.has(p))b.css.set(p,safeCss(await f.async('string')));css+=b.css.get(p);
+    if(!b.css.has(p))b.css.set(p,safeCss(await words1(f)));css+=b.css.get(p);
   }
   for(const s of d.querySelectorAll('svg')){const m=s.querySelector('image');if(m){const g=d.createElement('img');g.setAttribute('src',m.getAttribute('xlink:href')||m.getAttribute('href')||'');s.replaceWith(g)}}
   for(const g of d.querySelectorAll('img')){g.setAttribute('data-src',g.getAttribute('src')||'');g.removeAttribute('src');for(const a of['srcset','loading','decoding'])g.removeAttribute(a)}
   for(const a of d.querySelectorAll('a')){const h=a.getAttribute('href');a.removeAttribute('href');if(h)a.setAttribute('data-h',h)}
   const f=DOMPurify.sanitize(d.body.innerHTML,{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:['style','form','input','button','select','textarea','video','audio','link','title'],FORBID_ATTR:['style','width','height','color','bgcolor','align','face','target']});
+  {const w=document.createTreeWalker(f,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())if(/[‛‟ʼʻ′″―\u2011＂＇]/.test(n.data))n.data=n.data.replace(/[‛‟ʼʻ′″―\u2011＂＇]/g,c=>TWIN[c])}
   for(const e of f.querySelectorAll('*')){
     if(e.id)e.id='b-'+e.id;
     const c=e.getAttribute('class');if(c)e.setAttribute('class',c.trim().split(/\s+/).map(x=>'b-'+x).join(' '));
@@ -652,11 +668,12 @@ function info(){
   const on=marks('b').some(m=>m.c===cur.c&&onPage(m.s));$('bm').classList.toggle('on',on);$('bm').setAttribute('aria-pressed',on);
 }
 const ABBR=/(?:^|[\s("“‘'])(?:mr|mrs|ms|dr|st|prof|sr|jr|capt|col|gen|lt|sgt|rev|hon|mt|vs|etc|no|vol|pp?|ch|fig|e\.g|i\.e|a\.m|p\.m|mnr|mev|mej|bv|nr|bl|\p{L}(?:\.\p{L})*)\.$/iu;
+const SAID=/^(?:\p{Lu}[\p{L}.'’-]*\s+|(?:the|a|an|my|his|her|old|young|die|my)\s+|\p{Ll}+\s+){1,3}?(?:said|says|asked|asks|replied|replies|whispered|whispers|shouted|yelled|murmured|murmurs|muttered|mutters|answered|answers|called|cried|snapped|added|adds|sighed|laughed|growled|breathed|continued|demanded|repeated|agreed|hissed|mumbled|teased|drawled|warned|admitted|insisted|begged|sê|vra|antwoord|fluister|skree|roep)(?![\p{L}])/u;
 function apart(){ // put every sentence on its own line with an empty spacer, so the text and its places stay the same
   K.classList.toggle('sent',!!S.sent);K.dataset.sent=S.sent?1:0;if(!S.sent)return;
   const cuts=[];for(const q of paras(K)){const el0=at(q.o);if(nodes[el0[0]].parentElement?.closest('h1,h2,h3,h4,h5,h6,table,pre'))continue;
-    for(const m of q.t.matchAll(/[.!?…]+["'”’)\]]*\s+/g)){const e=m.index+m[0].length,next=q.t.slice(e,e+8),head=q.t.slice(Math.max(0,m.index-14),m.index+1);
-      if(/^["'“‘(\[—–-]*[\p{Lu}\p{N}]/u.test(next)&&!(m[0][0]==='.'&&m[0][1]!=='.'&&ABBR.test(head)))cuts.push(q.o+e)}}
+    for(const m of q.t.matchAll(/[.!?…]+["'”’)\]]*\s+/g)){const e=m.index+m[0].length,next=q.t.slice(e,e+60),head=q.t.slice(Math.max(0,m.index-14),m.index+1);
+      if(/^["'“‘„«(\[—–-]*[\p{Lu}\p{N}]/u.test(next)&&!(m[0][0]==='.'&&m[0][1]!=='.'&&ABBR.test(head))&&!(/["'”’]/.test(m[0])&&SAID.test(next)))cuts.push(q.o+e)}}
   for(const o of cuts.reverse()){const[i,k]=at(o),n=nodes[i],b=el('b',{className:'sb'});if(k===0)n.before(b);else{n.splitText(k);n.after(b)}}
   index()}
 function paint(m,cls){ // wrap offsets s..e in <mark>
@@ -975,7 +992,7 @@ async function card(t){CQ={t:t.length>320?t.slice(0,t.lastIndexOf(' ',318))+'…
   x.fillStyle=DYE[q.c];x.fillRect(0,0,W,H);x.fillStyle='#ffffff1f';
   if(q.p===1)for(let i=0;i<W;i+=120)x.fillRect(i,0,60,H);if(q.p===2){for(let i=0;i<W;i+=120)x.fillRect(i,0,60,H);for(let i=0;i<H;i+=120)x.fillRect(0,i,W,60)}if(q.p===3)for(let i=45;i<W;i+=90)for(let j=45;j<H;j+=90){x.beginPath();x.arc(i,j,17,0,7);x.fill()}
   x.shadowColor='#0005';x.shadowBlur=40;x.shadowOffsetY=16;x.fillStyle='#14070a';x.fillRect(110,150,W-220,H-300);x.shadowColor='transparent';x.strokeStyle='#c4122f';x.lineWidth=3;x.strokeRect(134,174,W-268,H-348);
-  let f=92,ln;const F='"Bodoni Moda",Georgia,serif';for(;f>30;f-=4){x.font='600 '+f+'px '+F;ln=[];let l='';for(const w of('\u201c'+q.t+'\u201d').split(' ')){const n=l?l+' '+w:w;if(l&&x.measureText(n).width>W-380){ln.push(l);l=w}else l=n}ln.push(l);if(ln.length*f*1.28<H-690&&ln.every(l=>x.measureText(l).width<=W-380))break}
+  let f=92,ln;const F='"Bodoni Moda",Georgia,serif';for(;f>30;f-=4){x.font='600 '+f+'px '+F;ln=[];let l='';for(const w of(/["“”„«]/.test(q.t)?q.t:'\u201c'+q.t+'\u201d').split(' ')){const n=l?l+' '+w:w;if(l&&x.measureText(n).width>W-380){ln.push(l);l=w}else l=n}ln.push(l);if(ln.length*f*1.28<H-690&&ln.every(l=>x.measureText(l).width<=W-380))break}
   x.fillStyle='#f5e6e1';x.textAlign='center';const y0=H/2-60-ln.length*f*1.28/2+f*.95;ln.forEach((l,i)=>x.fillText(l,W/2,y0+i*f*1.28));
   const fit=(t,s,y)=>{x.font=s;while(x.measureText(t).width>W-400&&t.length>4)t=t.slice(0,-2).trimEnd()+'…';x.fillText(t,W/2,y)};fit(R.title,'600 44px '+F,H-285);if(R.author)fit(R.author,'500 34px Figtree,sans-serif',H-230);
   await Promise.all(q.s.map(async(n,i)=>{const v=stk(n);v.setAttribute('xmlns','http://www.w3.org/2000/svg');v.setAttribute('width',230);v.setAttribute('height',230);const g=new Image();g.src='data:image/svg+xml,'+encodeURIComponent(v.outerHTML);try{await g.decode()}catch{return}const[px,py,a]=[[140,185,-.25],[W-140,H-170,.2],[W-165,170,.15]][i];x.save();x.translate(px,py);x.rotate(a);x.drawImage(g,-110,-110,220,220);x.restore()}));
